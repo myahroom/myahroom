@@ -64,6 +64,12 @@ body{
   padding-bottom:calc(48px + env(safe-area-inset-bottom));
 }
 img{display:block;}
+/* ---------- image protection: no long-press save / drag / selection (tap-to-open lightbox still works) ---------- */
+img, .thumbwrap, .lb-stage img, .album-cover, .pf-av{
+  -webkit-touch-callout:none;
+  -webkit-user-select:none; -moz-user-select:none; -ms-user-select:none; user-select:none;
+  -webkit-user-drag:none; -khtml-user-drag:none; -moz-user-drag:none; -o-user-drag:none; user-drag:none;
+}
 a{color:#8A5A1F;}
 button{font-family:inherit; color:inherit;}
 
@@ -509,7 +515,7 @@ html[data-wide] .card.video.is-wide{grid-column:span 2;}
   <div class="pf-card">
     <div class="pf-head">
       <div class="pf-avwrap">
-        <img class="pf-av" id="pfAvatar" alt="MYAH">
+        <img class="pf-av" id="pfAvatar" alt="MYAH" draggable="false">
         <svg class="pf-chick" viewBox="0 0 120 120" aria-hidden="true"><use href="#sym-chick"/></svg>
       </div>
       <div style="min-width:0">
@@ -586,7 +592,7 @@ html[data-wide] .card.video.is-wide{grid-column:span 2;}
     </div>
     <div class="lb-stage" id="lbStage">
       <button class="lb-nav prev" id="lbPrev" aria-label="Previous">‹</button>
-      <img id="lbImg" alt="" referrerpolicy="no-referrer">
+      <img id="lbImg" alt="" referrerpolicy="no-referrer" draggable="false">
       <button class="lb-nav next" id="lbNext" aria-label="Next">›</button>
       <a class="lb-play" id="lbPlay" target="_blank" rel="noopener noreferrer" hidden>▶ WATCH ON YOUTUBE</a>
     </div>
@@ -909,7 +915,6 @@ window.MYAH_AVATAR = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQ
   function linksHtml(it){
     if (it.type === 'photo') {
       var s = '<a class="lnk" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">SOURCE LINK <span class="arrow">↗</span></a>';
-      if (it.orig) s += '<a class="lnk" href="' + esc(it.orig) + '" target="_blank" rel="noopener noreferrer">ORIGINAL <span class="arrow">↗</span></a>';
       return s;
     }
     return '<a class="lnk" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">WATCH <span class="arrow">↗</span></a>';
@@ -969,7 +974,7 @@ window.MYAH_AVATAR = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQ
     var subTag = (it.vsub && VSUB_LABEL[it.vsub]) ? ' <span style="opacity:.65">/ ' + esc(VSUB_LABEL[it.vsub]) + '</span>' : '';
     var thumb = it.type === 'video' ? ytThumb(it) : photoSrc(it);
     var html = '<div class="thumbwrap">' +
-      '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" src="' + esc(thumb) + '" alt="' + esc(it.title) + '">' +
+      '<img loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" src="' + esc(thumb) + '" alt="' + esc(it.title) + '">' +
       pillHtml(it._cat) +
       (it.type === 'video' ? '<span class="playbtn" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 4l14 8-14 8z" fill="#FFE27A"/></svg></span>' : '') +
       '</div>' +
@@ -1022,7 +1027,7 @@ window.MYAH_AVATAR = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQ
       var links = '<a class="abtn playall" href="' + esc(al.playAll) + '" target="_blank" rel="noopener noreferrer">▶ PLAY ALL</a>';
       (al.links || []).forEach(function(l){ links += '<a class="abtn" href="' + esc(l.url) + '" target="_blank" rel="noopener noreferrer">' + esc(l.label) + '</a>'; });
       var html = '<div class="album-head">' +
-        '<img class="album-cover" loading="lazy" referrerpolicy="no-referrer" src="' + esc(ytCover(al.cover)) + '" alt="' + esc(al.title) + '">' +
+        '<img class="album-cover" loading="lazy" referrerpolicy="no-referrer" draggable="false" src="' + esc(ytCover(al.cover)) + '" alt="' + esc(al.title) + '">' +
         '<div class="album-meta">' +
           '<div class="album-pills">' + typePill + '<span class="album-date">' + esc(al.date) + ' · ' + weekday(al.date) + '</span></div>' +
           '<h2>' + esc(al.title) + '</h2>' +
@@ -1233,6 +1238,45 @@ window.MYAH_AVATAR = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAQ
 
   // ---------- boot ----------
   renderTabs(); renderChips(); renderStats(); syncSearchUi(); renderFeed();
+  // ---------- image download protection ----------
+  // Visual only: blocks long-press callout (CSS), right-click menu, drag and text selection on images.
+  // Tapping a photo still opens the lightbox; official SOURCE LINK buttons stay untouched.
+  (function(){
+    function onImg(ev){
+      var t = ev.target;
+      if (!t || t.nodeType !== 1) return false;
+      if (t.tagName === 'IMG') return true;
+      return !!(t.closest && t.closest('img'));
+    }
+    document.addEventListener('contextmenu', function(e){ if (onImg(e)) e.preventDefault(); }, true);
+    document.addEventListener('dragstart', function(e){ if (onImg(e)) e.preventDefault(); }, true);
+    document.addEventListener('selectstart', function(e){ if (onImg(e)) e.preventDefault(); }, true);
+    function hardenImg(im){
+      im.setAttribute('draggable', 'false');
+      if (im._dlGuard) return;
+      im._dlGuard = true;
+      im.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+      im.addEventListener('dragstart', function(e){ e.preventDefault(); });
+    }
+    function harden(root){
+      if (!root || !root.querySelectorAll) return;
+      var list = root.tagName === 'IMG' ? [root] : root.querySelectorAll('img');
+      for (var i = 0; i < list.length; i++) hardenImg(list[i]);
+    }
+    harden(document);
+    if (window.MutationObserver){
+      new MutationObserver(function(muts){
+        muts.forEach(function(m){
+          for (var i = 0; i < m.addedNodes.length; i++){
+            var n = m.addedNodes[i];
+            if (n.nodeType !== 1) continue;
+            if (n.tagName === 'IMG') hardenImg(n); else harden(n);
+          }
+        });
+      }).observe(document.body, {childList:true, subtree:true});
+    }
+  })();
+
   window.__MYAHROOM_READY = true;
 })();
 </script>
